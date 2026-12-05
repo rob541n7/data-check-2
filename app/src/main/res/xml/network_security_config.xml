@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scan to PC memakai HTTP biasa ke PC di jaringan lokal (alamat IP), seperti LocalSend tanpa TLS.
+     Pemasangan dilindungi PIN; link Google tetap memakai HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

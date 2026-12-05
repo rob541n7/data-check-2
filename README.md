@@ -1,9 +1,42 @@
-# Data Check 2 — Cek Umur Paket dengan Scan
+# Data Check — Cek Umur Paket + Scan to PC
+
+## Pilih versi
+
+| Versi | Isi | Unduh |
+|---|---|---|
+| **Data Check 3.1** (terbaru) | Cek umur paket + Sinkron Google Sheets + **Scan to PC** | [Rilis v3.1.0](https://github.com/rob541n7/data-check-2/releases/tag/v3.1.0): `Data-Check-3.1.0.apk` (HP) + `ScanToPC-1.1.0.zip` (PC) |
+| **Data Check 2.3** | Cek umur paket + Sinkron Google Sheets (tanpa Scan to PC) | [Rilis v2.3.0](https://github.com/rob541n7/data-check-2/releases/tag/v2.3.0): `Data-Check-2-v2.3.0.apk` • kode di branch [`v2.x`](https://github.com/rob541n7/data-check-2/tree/v2.x) |
+
+**Data Check 3 dan Data Check 2 adalah aplikasi terpisah di HP** — bisa dipasang berdampingan, memasang 3.1 tidak menghapus
+2.3 maupun datanya. Pengguna 3.0 beta: pasang 3.1 langsung di atasnya (data & pasangan PC tetap).
 
 Aplikasi Android untuk mengecek **umur paket (H+)** dengan memindai barcode/QR resi, berdasarkan file Excel data paket
 (misalnya file paket longtail per DP). Cocok untuk stock opname, pengecekan paket stuck, dan pemantauan paket longtail.
 
-Semua data tersimpan **di HP saja** — tidak ada data yang dikirim ke server.
+Semua data paket tersimpan **di HP saja**. Fitur Scan to PC hanya mengirim No. Resi ke PC di jaringan Wi-Fi yang sama.
+
+## Scan to PC (baru di 3.x)
+
+HP jadi **scanner untuk laptop/PC**: setiap resi yang discan langsung **diketik di PC diikuti Enter**, di kolom yang
+sedang dipilih (Excel, sistem/web, dll) — seperti scanner barcode Bluetooth, tapi lewat Wi-Fi.
+Cara koneksinya terinspirasi [LocalSend](https://github.com/localsend/localsend): HP & PC saling menemukan otomatis di Wi-Fi yang sama.
+
+1. Di PC: unduh `ScanToPC-1.1.0.zip` dari [rilis terbaru](https://github.com/rob541n7/data-check-2/releases/latest), ekstrak,
+   jalankan `ScanToPC.exe` (tanpa instal). Izinkan akses firewall (*Private networks*).
+   Panduan lengkap & kode: [`pc-app/ScanToPC`](pc-app/ScanToPC).
+2. Di HP: tab **Atur → Scan to PC → Cari PC** → pilih PC → masukkan **PIN 6 angka** yang tampil di PC (sekali saja).
+3. Di PC, klik kolom tujuan. Scan paket di HP → resi terketik di PC + Enter.
+4. Tombol **PC** (hijau) di layar Scan menyalakan/mematikan pengiriman. Kartu hasil & riwayat menampilkan **PC ✓ / ✗**.
+
+| Scan + kirim ke PC | Hubungkan ke PC | Aplikasi PC |
+|---|---|---|
+| ![Scan to PC](docs/screenshots/10-scan-to-pc.png) | ![Hubungkan](docs/screenshots/11-scan-to-pc-hubungkan.png) | ![Aplikasi PC](docs/screenshots/12-aplikasi-pc.png) |
+
+Catatan:
+- Bisa dipakai **tanpa data umur sama sekali** (murni sebagai scanner ke PC): hasil scan tampil netral, bukan "tidak ada di data".
+- Kiriman berurutan sesuai urutan scan; bila gagal dicoba ulang otomatis, dan bila alamat IP PC berubah HP mencarinya lagi.
+- Bila HP tidak menemukan PC: jaringan Wi-Fi PC harus **Private**, jalankan `izinkan-firewall.bat` sebagai administrator,
+  atau ketik alamat IP PC di HP. Wi-Fi yang memblokir antar-perangkat (*client isolation*) tidak bisa dipakai — coba hotspot HP.
 
 ## Fitur
 
@@ -20,7 +53,7 @@ Semua data tersimpan **di HP saja** — tidak ada data yang dikirim ke server.
 - **Progres scan**: jumlah sudah/belum discan, kritis, dan resi yang tidak ada di data.
 - **Ringkasan**: sebaran umur, delivery attempt, dan jumlah per kolom status.
 - **Export ke Excel**: sheet Ringkasan, Hasil Scan, Belum Discan, dan Semua Data.
-- Buka file Excel **langsung dari WhatsApp** / File Manager (“Open with → Data Check 2”) — lihat [Import data](#2-import-data).
+- Buka file Excel **langsung dari WhatsApp** / File Manager (“Open with → Data Check”) — lihat [Import data](#2-import-data).
 - Laporan crash yang bisa dibagikan, bila aplikasi sempat berhenti.
 
 ## Tampilan
@@ -43,10 +76,10 @@ Semua data tersimpan **di HP saja** — tidak ada data yang dikirim ke server.
 
 ## Cara Instal
 
-1. Buka halaman **[Releases](../../releases)** repo ini dan unduh file **`Data-Check-2-vX.Y.Z.apk`** versi terbaru.
+1. Unduh APK dari bagian **[Pilih versi](#pilih-versi)** di atas: `Data-Check-3.1.0.apk` (terbaru) atau `Data-Check-2-v2.3.0.apk`.
 2. Buka file APK di HP. Bila muncul peringatan, izinkan **“Instal dari sumber tidak dikenal”** untuk aplikasi
    yang dipakai membuka file (misalnya File Manager atau WhatsApp).
-3. Tekan **Instal**, lalu buka **Data Check 2**.
+3. Tekan **Instal**, lalu buka **Data Check 3** (atau **Data Check 2**).
 4. Saat pertama membuka tab Scan, izinkan akses **kamera**.
 
 **Syarat:** Android 8.0 atau lebih baru.
@@ -111,13 +144,13 @@ Kolom **umur** boleh berisi:
 **Cara tercepat — langsung dari WhatsApp** (tanpa perlu menyimpan file dulu):
 
 1. Di chat atau grup WhatsApp, ketuk file Excel yang dikirim (misalnya file longtail per DP).
-2. Muncul pilihan **“Open with / Buka dengan”** → pilih **Data Check 2**.
+2. Muncul pilihan **“Open with / Buka dengan”** → pilih **Data Check 3** (atau **Data Check 2**).
 3. Tekan **Once / Sekali saja**. (Jangan pilih **Always / Selalu**, supaya file Excel lain tetap bisa dibuka dengan Excel.)
-4. Data Check 2 terbuka dan langsung menampilkan dialog import (lihat langkah 2 di bawah).
+4. Data Check terbuka dan langsung menampilkan dialog import (lihat langkah 2 di bawah).
 
-<img src="docs/screenshots/08-buka-dari-whatsapp.png" alt="Buka file Excel dari WhatsApp dengan Data Check 2" width="420">
+<img src="docs/screenshots/08-buka-dari-whatsapp.png" alt="Buka file Excel dari WhatsApp dengan Data Check" width="420">
 
-Cara yang sama berlaku dari **File Manager**, **Google Drive**, atau aplikasi lain: buka / bagikan (**Share**) file Excel → pilih **Data Check 2**.
+Cara yang sama berlaku dari **File Manager**, **Google Drive**, atau aplikasi lain: buka / bagikan (**Share**) file Excel → pilih **Data Check**.
 
 **Atau dari dalam aplikasi:**
 
@@ -203,6 +236,8 @@ Teknologi: Kotlin, Jetpack Compose (Material 3), CameraX, ML Kit Barcode Scannin
 
 | Versi | Perubahan |
 |---|---|
+| 3.1.0 | Rilis resmi Data Check 3. Aplikasi PC **Scan to PC 1.1**: tampilan baru (kartu, PIN besar, riwayat berwarna), Salin semua resi, sembunyikan ke tray |
+| 3.0.0-beta1 | **Scan to PC**: HP jadi scanner Wi-Fi untuk PC (resi + Enter), aplikasi PC `ScanToPC.exe`, pemasangan PIN; aplikasi terpisah "Data Check 3 Beta" |
 | 2.3.0 | Sinkron otomatis dari link Google Sheets / Drive, filter DP (default Semua DP), angka bulat dari Google tampil tanpa ".0" |
 | 2.2.4 | Tata letak layar Scan: tombol kamera berjejer (tombol Ketik resi tidak lagi tertutup), bingkai QR menyesuaikan area kamera, area kamera lebih lega di HP layar kecil |
 | 2.2.3 | Pembacaan Excel streaming (memperbaiki kehabisan memori di Android 16); batas pengaman ukuran file |

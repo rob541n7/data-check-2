@@ -31,6 +31,7 @@ fun SettingsScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        PcCard(vm)
         SyncCard(vm)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
@@ -90,7 +91,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         Text(
-            "Data Check 2 • versi 2.3.0",
+            "Data Check 3 • versi 3.1.0",
             Modifier.fillMaxWidth().padding(8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline,
         )
     }

@@ -21,11 +21,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.umurpaket.datacheck"
+        // Data Check 3 = aplikasi terpisah dari Data Check 2 (com.umurpaket.datacheck), supaya 2.x tetap bisa dipakai.
+        // ID ".beta" dipertahankan agar 3.1 terpasang sebagai update dari 3.0 beta (data & pasangan PC tidak hilang).
+        applicationId = "com.umurpaket.datacheck.beta"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.3.0"
+        versionCode = 11
+        versionName = "3.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 

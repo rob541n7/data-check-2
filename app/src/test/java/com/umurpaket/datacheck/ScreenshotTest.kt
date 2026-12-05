@@ -16,6 +16,8 @@ import com.umurpaket.datacheck.data.ScanResult
 import com.umurpaket.datacheck.data.Settings
 import com.umurpaket.datacheck.data.Source
 import com.umurpaket.datacheck.data.SyncConfig
+import com.umurpaket.datacheck.data.PcConfig
+import com.umurpaket.datacheck.data.PcInfo
 import com.umurpaket.datacheck.ui.AppTheme
 import com.umurpaket.datacheck.ui.ImportDialog
 import org.junit.Rule
@@ -121,13 +123,36 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp-xhdpi")
     fun scanSmallPhone() {
-        val vm = vm(resultFor(Level.CRIT))
+        val r = resultFor(Level.CRIT)
+        val vm = vm(r)
         vm.qrOnly = true
+        vm.seedPcDemo(demoPc, mapOf(r.rec.ts to PcSend.SENT)) // 5 tombol kamera harus tetap muat
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) { AppTheme { AppRoot(vm, startTab = 0) } }
         }
         compose.waitForIdle()
         captureScreenRoboImage("build/screenshot-check/scan-hp-kecil.png")
+    }
+
+    private val demoPc = PcConfig("192.168.1.9", 53318, "a5af8f10cbd57535", "LAPTOP-GUDANG", "x".repeat(48), true, 12)
+
+    @Test
+    fun scanToPc() {
+        val r = resultFor(Level.WARN)
+        val vm = vm(r)
+        val sent = history().associate { it.ts to PcSend.SENT } + (r.rec.ts to PcSend.SENT)
+        vm.seedPcDemo(demoPc, sent)
+        shoot("10-scan-to-pc", vm, 0)
+    }
+
+    @Test
+    fun scanToPcHubungkan() {
+        val vm = vm()
+        vm.seedPcDemo(
+            PcConfig(), emptyMap(),
+            found = listOf(PcInfo("a5af8f10cbd57535", "LAPTOP-GUDANG", "192.168.1.9", 53318), PcInfo("77c1", "PC-ADMIN", "192.168.1.21", 53318)),
+        )
+        shoot("11-scan-to-pc-hubungkan", vm, 3)
     }
 
     @Test

@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DataCheck2"
+rootProject.name = "DataCheck3"
 include(":app")

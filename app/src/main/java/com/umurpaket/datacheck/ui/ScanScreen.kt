@@ -87,6 +87,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.umurpaket.datacheck.AppViewModel
+import com.umurpaket.datacheck.PcSend
 import com.umurpaket.datacheck.R
 import com.umurpaket.datacheck.data.Code
 import com.umurpaket.datacheck.data.Columns
@@ -158,12 +159,20 @@ fun ScanScreen(vm: AppViewModel) {
                 }
             }
             // tombol dijejer mendatar supaya tetap muat walau area kamera pendek
-            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val showPc = vm.pc.paired
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(if (showPc) 4.dp else 6.dp)) {
                 val colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.White.copy(alpha = 0.85f))
                 val torchOn = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color(0xFFFFE082))
                 val qrOn = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color(0xFF80D8FF))
                 val manualOn = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color(0xFFC5CAE9))
-                val btn = Modifier.size(42.dp)
+                val pcOn = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color(0xFFA5D6A7))
+                val btn = Modifier.size(if (showPc) 40.dp else 42.dp)
+                if (showPc) {
+                    // Scan to PC aktif/nonaktif (hijau = resi dikirim & diketik di PC)
+                    FilledTonalIconButton(onClick = { vm.setPcEnabled(!vm.pc.enabled) }, btn, colors = if (vm.pc.enabled) pcOn else colors) {
+                        Icon(painterResource(R.drawable.ic_pc), if (vm.pc.enabled) "Kirim ke PC: aktif" else "Kirim ke PC: mati")
+                    }
+                }
                 FilledTonalIconButton(onClick = { torch = !torch }, btn, colors = if (torch) torchOn else colors) {
                     Icon(painterResource(R.drawable.ic_torch), "Senter")
                 }
@@ -180,7 +189,11 @@ fun ScanScreen(vm: AppViewModel) {
             StatsBar(stats, Modifier.align(Alignment.BottomStart))
         }
 
-        ResultCard(vm.lastResult, vm.settings, vm.meta.columns, compact = small)
+        ResultCard(
+            vm.lastResult, vm.settings, vm.meta.columns, compact = small,
+            pcState = vm.lastResult?.let { vm.pcStatus[it.rec.ts] }, pcName = vm.pc.name, pcError = vm.pcError,
+            noData = vm.packageCount == 0,
+        )
 
         if (showManual) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -209,7 +222,7 @@ fun ScanScreen(vm: AppViewModel) {
             }
         } else {
             LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                items(vm.scans, key = { it.ts.toString() + it.resi }) { HistoryRow(it) }
+                items(vm.scans, key = { it.ts.toString() + it.resi }) { HistoryRow(it, vm.pcStatus[it.ts]) }
             }
         }
     }
@@ -229,7 +242,10 @@ private fun StatsBar(s: com.umurpaket.datacheck.ScanStats, modifier: Modifier) {
 }
 
 @Composable
-private fun ResultCard(r: ScanResult?, s: Settings, cols: Columns, compact: Boolean = false) {
+private fun ResultCard(
+    r: ScanResult?, s: Settings, cols: Columns, compact: Boolean = false,
+    pcState: PcSend? = null, pcName: String = "", pcError: String? = null, noData: Boolean = false,
+) {
     val level = r?.rec?.level
     val bg by animateColorAsState(
         when {
@@ -270,6 +286,16 @@ private fun ResultCard(r: ScanResult?, s: Settings, cols: Columns, compact: Bool
                 Mono(r.rec.resi, 20, FontWeight.Bold, fg)
                 Text("  via ${r.rec.source.label}", color = fg, fontSize = 12.sp)
             }
+            if (pcState != null) {
+                Text(
+                    when (pcState) {
+                        PcSend.SENDING -> "→ PC $pcName: mengirim…"
+                        PcSend.SENT -> "→ PC $pcName: terkirim ✓"
+                        PcSend.FAILED -> "→ PC: GAGAL ✗ ${pcError.orEmpty()}"
+                    },
+                    color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 2,
+                )
+            }
             val p = r.pkg
             if (p != null) {
                 // semua kolom file, dengan nama kolom sesuai judul di Excel.
@@ -287,7 +313,11 @@ private fun ResultCard(r: ScanResult?, s: Settings, cols: Columns, compact: Bool
                 }
                 if (r.rec.dup) Text("Status umur: ${r.rec.level.label}", color = fg, fontSize = 13.sp)
             } else {
-                Text("Resi ini tidak ada di file data yang diimport.", color = fg, fontSize = 13.sp)
+                Text(
+                    if (noData) "Belum ada data umur (import Excel / sinkron Google untuk cek umur)."
+                    else "Resi ini tidak ada di file data yang diimport.",
+                    color = fg, fontSize = 13.sp,
+                )
             }
             if (r.rec.dup && r.prevAt != null) {
                 Text("Pertama discan jam ${timeFmt.format(Date(r.prevAt))}", color = fg, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -297,7 +327,7 @@ private fun ResultCard(r: ScanResult?, s: Settings, cols: Columns, compact: Bool
 }
 
 @Composable
-private fun HistoryRow(r: ScanRecord) {
+private fun HistoryRow(r: ScanRecord, pc: PcSend? = null) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -307,7 +337,13 @@ private fun HistoryRow(r: ScanRecord) {
         Column(Modifier.weight(1f)) {
             Mono(r.resi, 15)
             Text(
-                timeFmt.format(Date(r.ts)) + "  •  " + r.source.label + "  •  " + (if (r.dup) "scan ulang • " else "") + r.level.label.lowercase(),
+                timeFmt.format(Date(r.ts)) + "  •  " + r.source.label + "  •  " + (if (r.dup) "scan ulang • " else "") + r.level.label.lowercase() +
+                    when (pc) {
+                        PcSend.SENT -> "  •  PC ✓"
+                        PcSend.FAILED -> "  •  PC ✗"
+                        PcSend.SENDING -> "  •  PC…"
+                        null -> ""
+                    },
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.outline,
             )
         }

@@ -18,3 +18,9 @@ keystore/
 keystore.properties
 *.jks
 *.keystore
+
+# file rilis siap bagikan (APK/ZIP)
+rilis/
+
+# hasil build aplikasi PC
+pc-app/ScanToPC/dist/

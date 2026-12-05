@@ -31,7 +31,17 @@ import com.umurpaket.datacheck.data.SyncConfig
 import java.io.File
 import com.umurpaket.datacheck.data.XlsxReader
 import com.umurpaket.datacheck.data.XlsxWriter
+import android.os.Build
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
+import com.umurpaket.datacheck.data.PcConfig
+import com.umurpaket.datacheck.data.PcException
+import com.umurpaket.datacheck.data.PcInfo
+import com.umurpaket.datacheck.data.PcLink
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -49,6 +59,9 @@ class PendingImport(val name: String, val rows: List<List<String>>, val guess: C
     val dataRows get() = rows.size - if (guess.hasHeader) 1 else 0
     val sample: List<String> get() = rows.getOrNull(if (guess.hasHeader) 1 else 0).orEmpty()
 }
+
+/** Status kiriman satu scan ke PC. */
+enum class PcSend { SENDING, SENT, FAILED }
 
 data class ScanStats(val total: Int, val scanned: Int, val critScanned: Int, val notFound: Int)
 
@@ -126,6 +139,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         remoteRows = rows
     }
 
+    /** Hanya untuk screenshot dokumentasi: isi koneksi PC contoh tanpa jaringan. */
+    @VisibleForTesting
+    internal fun seedPcDemo(c: PcConfig, status: Map<Long, PcSend>, found: List<PcInfo> = emptyList()) {
+        pc = c
+        pcStatus.clear()
+        pcStatus.putAll(status)
+        pcFound = found
+    }
+
     /** Menunggu data awal dari DB selesai dimuat (dipakai tes). */
     @VisibleForTesting
     internal suspend fun awaitLoaded() = loadJob.join()
@@ -153,6 +175,142 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         process(pick, now, if (chosen.second) Source.QR else Source.BARCODE)
     }
 
+    // ---------- Scan to PC ----------
+
+    var pc by mutableStateOf(prefs.loadPc()); private set
+    var pcFound by mutableStateOf<List<PcInfo>>(emptyList()); private set
+    var pcSearching by mutableStateOf(false); private set
+    var pcError by mutableStateOf<String?>(null); private set
+    /** Status kiriman ke PC per scan (kunci = waktu scan). */
+    val pcStatus = mutableStateMapOf<Long, PcSend>()
+    private val pcQueue = Channel<Pair<Long, String>>(Channel.UNLIMITED)
+
+    // satu pengirim berurutan, supaya urutan resi di PC sama dengan urutan scan
+    private val pcSender = viewModelScope.launch(Dispatchers.IO) {
+        for ((ts, code) in pcQueue) sendToPc(ts, code)
+    }
+
+    private val deviceName get() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+    private suspend fun ui(block: () -> Unit) = withContext(Dispatchers.Main) { block() }
+
+    private suspend fun sendToPc(ts: Long, code: String) {
+        var cfg = withContext(Dispatchers.Main) { pc }
+        if (!cfg.paired) {
+            ui { pcStatus[ts] = PcSend.FAILED }
+            return
+        }
+        val seq = withContext(Dispatchers.Main) {
+            pc = pc.copy(seq = pc.seq + 1)
+            prefs.savePc(pc)
+            pc.seq
+        }
+        var error: String? = null
+        for (attempt in 0 until 3) {
+            try {
+                PcLink.send(cfg, code, seq)
+                ui {
+                    pcStatus[ts] = PcSend.SENT
+                    pcError = null
+                }
+                return
+            } catch (e: PcException) {
+                error = e.message // ditolak PC (dijeda / perlu PIN lagi): tidak dicoba ulang
+                break
+            } catch (e: Exception) {
+                error = "PC ${cfg.name} tidak terjangkau. Pastikan Scan to PC terbuka & satu Wi-Fi."
+                if (attempt == 0) {
+                    // alamat IP PC bisa berubah (DHCP): cari ulang PC yang sama lewat id-nya
+                    val again = runCatching { PcLink.discover(1500).firstOrNull { it.id == cfg.id } }.getOrNull()
+                    if (again != null && (again.host != cfg.host || again.port != cfg.port)) {
+                        cfg = cfg.copy(host = again.host, port = again.port)
+                        val newCfg = cfg
+                        ui {
+                            pc = pc.copy(host = newCfg.host, port = newCfg.port)
+                            prefs.savePc(pc)
+                        }
+                    }
+                } else {
+                    delay(700)
+                }
+            }
+        }
+        ui {
+            pcStatus[ts] = PcSend.FAILED
+            pcError = error
+        }
+    }
+
+    /** Cari aplikasi Scan to PC di jaringan Wi-Fi yang sama. */
+    fun searchPc() {
+        if (pcSearching) return
+        pcSearching = true
+        pcError = null
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) { runCatching { PcLink.find() }.getOrDefault(emptyList()) }
+            pcFound = found
+            if (found.isEmpty()) {
+                pcError = "PC tidak ditemukan. Pastikan aplikasi Scan to PC terbuka dan HP & PC di Wi-Fi yang sama, atau masukkan alamat IP PC."
+            }
+            pcSearching = false
+        }
+    }
+
+    /** Cek PC lewat alamat IP yang diketik (bila penemuan otomatis diblokir jaringan). */
+    fun findPcByIp(ip: String) {
+        val host = ip.trim().substringBefore(':')
+        if (host.isEmpty() || pcSearching) return
+        pcSearching = true
+        pcError = null
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) { PcLink.info(host) }
+            if (info != null) pcFound = listOf(info)
+            else pcError = "Tidak ada Scan to PC di $host:${PcLink.HTTP_PORT}"
+            pcSearching = false
+        }
+    }
+
+    fun pairPc(info: PcInfo, pin: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val cfg = withContext(Dispatchers.IO) { PcLink.pair(info, pin, deviceName) }
+                pc = cfg
+                prefs.savePc(cfg)
+                pcError = null
+                pcFound = emptyList()
+                message = "Terhubung ke ${cfg.name}"
+                onDone(true)
+            } catch (e: Exception) {
+                pcError = e.message ?: "Gagal memasangkan"
+                onDone(false)
+            }
+        }
+    }
+
+    fun setPcEnabled(on: Boolean) {
+        pc = pc.copy(enabled = on)
+        prefs.savePc(pc)
+    }
+
+    fun forgetPc() {
+        pc = PcConfig()
+        prefs.savePc(pc)
+        pcStatus.clear()
+        pcError = null
+    }
+
+    /** Kirim teks uji ke PC (tidak dicatat sebagai scan). */
+    fun testPc() {
+        val ts = -System.currentTimeMillis()
+        pcStatus[ts] = PcSend.SENDING
+        pcQueue.trySend(ts to "TES-12345")
+        viewModelScope.launch {
+            snapshotFlow { pcStatus[ts] }.first { it != PcSend.SENDING }
+            message = if (pcStatus[ts] == PcSend.SENT) "Tes terkirim: \"TES-12345\" diketik di PC" else "Tes gagal: ${pcError ?: "-"}"
+            pcStatus.remove(ts)
+        }
+    }
+
     fun checkManual(text: String) {
         val resi = Importer.normalizeResi(text)
         if (resi.isEmpty() || !loaded) return
@@ -163,7 +321,8 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         val a = aging()
         val p = pkgMap[resi]
         val age = p?.let(a::age)
-        val level = if (p == null) Level.NOT_FOUND else a.level(age)
+        // tanpa data sama sekali (mis. hanya dipakai sebagai scanner ke PC): netral, bukan "tidak ada di data"
+        val level = if (p == null) (if (pkgMap.isEmpty()) Level.UNKNOWN else Level.NOT_FOUND) else a.level(age)
         val dup = if (p != null) p.scanCount > 0 else scans.any { it.resi == resi }
         val prevAt = p?.scannedAt ?: scans.firstOrNull { it.resi == resi }?.ts
         val rec = ScanRecord(0, resi, now, p != null, age, level, dup, source)
@@ -173,6 +332,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         lastResult = ScanResult(rec, p, prevAt)
         version++
         feedback.play(level, dup, settings)
+        if (pc.paired && pc.enabled) {
+            pcStatus[now] = PcSend.SENDING
+            pcQueue.trySend(now to resi)
+        }
         viewModelScope.launch(dbWriter) {
             db.insertScan(rec)
             if (updated != null) db.markScanned(resi, updated.scannedAt, updated.scanCount)

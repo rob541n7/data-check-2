@@ -158,6 +158,21 @@ class Prefs(ctx: Context) {
         .putInt("syncLastRows", c.lastRows).putString("syncSource", c.sourceName)
         .apply()
 
+    fun loadPc() = PcConfig(
+        host = sp.getString("pcHost", "") ?: "",
+        port = sp.getInt("pcPort", PcLink.HTTP_PORT),
+        id = sp.getString("pcId", "") ?: "",
+        name = sp.getString("pcName", "") ?: "",
+        token = sp.getString("pcToken", "") ?: "",
+        enabled = sp.getBoolean("pcEnabled", true),
+        seq = sp.getLong("pcSeq", 0L),
+    )
+
+    fun savePc(c: PcConfig) = sp.edit()
+        .putString("pcHost", c.host).putInt("pcPort", c.port).putString("pcId", c.id).putString("pcName", c.name)
+        .putString("pcToken", c.token).putBoolean("pcEnabled", c.enabled).putLong("pcSeq", c.seq)
+        .apply()
+
     companion object {
         const val SEP = "\u001F"
     }
