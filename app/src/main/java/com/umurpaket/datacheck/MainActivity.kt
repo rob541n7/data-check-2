@@ -82,6 +82,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        vm.autoSyncIfStale() // ambil data terbaru dari link Google bila sudah lebih dari 30 menit
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
@@ -144,6 +149,13 @@ private val tabs = listOf(
 @Composable
 internal fun AppRoot(vm: AppViewModel, startTab: Int = 0) {
     var tab by rememberSaveable { mutableIntStateOf(startTab) }
+    // selama aplikasi terbuka: cek tiap 5 menit, sinkron bila data > 30 menit
+    LaunchedEffect(vm.loaded) {
+        while (vm.loaded) {
+            vm.autoSyncIfStale()
+            kotlinx.coroutines.delay(5 * 60 * 1000L)
+        }
+    }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(vm.message) {
         vm.message?.let {

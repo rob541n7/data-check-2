@@ -25,7 +25,10 @@ import com.umurpaket.datacheck.data.Prefs
 import com.umurpaket.datacheck.data.ScanRecord
 import com.umurpaket.datacheck.data.ScanResult
 import com.umurpaket.datacheck.data.Settings
+import com.umurpaket.datacheck.data.RemoteSource
 import com.umurpaket.datacheck.data.Source
+import com.umurpaket.datacheck.data.SyncConfig
+import java.io.File
 import com.umurpaket.datacheck.data.XlsxReader
 import com.umurpaket.datacheck.data.XlsxWriter
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +39,10 @@ import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
-const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+/** Data sinkron dianggap usang setelah 30 menit: diperbarui otomatis saat aplikasi dibuka / sedang dipakai. */
+const val SYNC_INTERVAL_MS = 30 * 60 * 1000L
+
+const val XLSX_MIME ="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 /** File yang sudah dibaca, menunggu konfirmasi pemetaan kolom dari pengguna. */
 class PendingImport(val name: String, val rows: List<List<String>>, val guess: ColumnGuess) {
@@ -66,6 +72,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     var pendingImport by mutableStateOf<PendingImport?>(null); private set
     var loaded by mutableStateOf(false); private set
 
+    // ---------- Sinkron Google Sheets / Drive ----------
+    var sync by mutableStateOf(prefs.loadSync()); private set
+    var syncing by mutableStateOf(false); private set
+    /** Isi file terakhir yang diunduh (sebelum filter DP), untuk pilihan kolom & DP tanpa unduh ulang. */
+    var remoteRows by mutableStateOf<List<List<String>>?>(null); private set
+    private val syncCache get() = File(app.filesDir, "sync_cache.dat")
+
     private var lastCode = ""
     private var lastCodeAt = 0L
     private var lastAnyAt = 0L
@@ -86,6 +99,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         loaded = true
         version++
+        // file sinkron terakhir dibaca ulang dari HP supaya pilihan kolom/DP tersedia tanpa internet
+        if (sync.enabled && syncCache.exists()) {
+            remoteRows = withContext(Dispatchers.IO) { runCatching { RemoteSource.readCached(syncCache) }.getOrNull() }
+        }
     }
 
     fun aging() = Aging(settings, LocalDate.now().toEpochDay())
@@ -100,6 +117,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         lastResult = result
         pendingImport = pending
         version++
+    }
+
+    /** Hanya untuk screenshot dokumentasi: isi pengaturan sinkron contoh tanpa internet. */
+    @VisibleForTesting
+    internal fun seedSyncDemo(c: SyncConfig, rows: List<List<String>>?) {
+        sync = c
+        remoteRows = rows
     }
 
     /** Menunggu data awal dari DB selesai dimuat (dipakai tes). */
@@ -294,6 +318,106 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             } finally {
                 busy = null
             }
+        }
+    }
+
+    /** Simpan link / filter DP / auto. Bila filter DP berubah, data diterapkan ulang dari file terakhir (tanpa internet). */
+    fun updateSync(c: SyncConfig) {
+        val old = sync
+        sync = c
+        prefs.saveSync(c)
+        val rows = remoteRows
+        if (rows != null && c.link == old.link && (c.dpColumn != old.dpColumn || c.dpValue != old.dpValue)) {
+            viewModelScope.launch { applyRemote(rows, manual = true) }
+        }
+    }
+
+    /** Dipanggil saat aplikasi dibuka / berkala: perbarui bila data sudah lebih dari 30 menit. */
+    fun autoSyncIfStale() {
+        if (!loaded || !sync.enabled || !sync.auto || syncing) return
+        if (System.currentTimeMillis() - sync.lastAt > SYNC_INTERVAL_MS) syncNow(manual = false)
+    }
+
+    fun syncNow(manual: Boolean = true) {
+        if (syncing || !sync.enabled) return
+        viewModelScope.launch {
+            loadJob.join()
+            syncing = true
+            if (manual) busy = "Mengambil data terbaru…"
+            try {
+                val url = RemoteSource.downloadUrl(sync.link)
+                    ?: throw IllegalArgumentException("Link tidak dikenali. Tempel link Google Sheets atau Google Drive.")
+                val tmp = File(app.cacheDir, "sync_download.tmp")
+                val (rows, name) = withContext(Dispatchers.IO) {
+                    val d = RemoteSource.download(url, tmp)
+                    val rows = RemoteSource.readRows(d)
+                    require(rows.isNotEmpty()) { "File kosong" }
+                    tmp.copyTo(syncCache, overwrite = true)
+                    rows to d.name
+                }
+                remoteRows = rows
+                // kolom DP terdeteksi otomatis; nilai DP tetap kosong = "Semua DP (All)"
+                if (sync.dpColumn.isBlank()) {
+                    Importer.guessDpColumn(Importer.guess(rows).columns)?.let {
+                        sync = sync.copy(dpColumn = it, dpValue = "")
+                        prefs.saveSync(sync)
+                    }
+                }
+                val source =name?.substringBeforeLast('.')?.ifBlank { null }
+                    ?: if (RemoteSource.isGoogleSheet(sync.link)) "Google Sheets" else "Google Drive"
+                applyRemote(rows, manual, source)
+            } catch (e: Throwable) {
+                val msg = if (e is OutOfMemoryError) "File terlalu besar untuk memori HP ini"
+                else if (e is java.net.UnknownHostException || e is java.net.SocketTimeoutException) "Tidak ada koneksi internet"
+                else e.message ?: e.javaClass.simpleName
+                sync = sync.copy(lastError = msg)
+                prefs.saveSync(sync)
+                if (manual) message = "Gagal memperbarui: $msg"
+            } finally {
+                syncing = false
+                if (manual) busy = null
+            }
+        }
+    }
+
+    /**
+     * Terapkan isi file sinkron: saring DP, ganti data paket, pertahankan status "sudah discan"
+     * untuk resi yang sama yang discan HARI INI (scan hari sebelumnya dianggap sesi lama).
+     */
+    private suspend fun applyRemote(rows: List<List<String>>, manual: Boolean, source: String = sync.sourceName) {
+        try {
+            val cfg = sync
+            val today = LocalDate.now()
+            val startOfDay = today.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val old = HashMap(pkgMap)
+            val (res, map, cols) = withContext(dbWriter) {
+                val g = Importer.guess(rows)
+                val filtered = Importer.filterRows(rows, g, cfg.dpColumn, cfg.dpValue)
+                val res = Importer.parse(filtered, g.columns, g.hasHeader, today)
+                require(res.items.isNotEmpty()) {
+                    if (cfg.dpValue.isNotBlank()) "Tidak ada paket untuk DP \"${cfg.dpValue}\"" else "Tidak ada No. Resi yang terbaca"
+                }
+                val map = HashMap<String, Pkg>(res.items.size * 2)
+                for (p in res.items) {
+                    val o = old[p.resi]
+                    map[p.resi] = if (o?.scannedAt != null && o.scannedAt >= startOfDay) p.copy(scannedAt = o.scannedAt, scanCount = o.scanCount) else p
+                }
+                db.writePackages(map.values, clearScans = false)
+                Triple(res, map, g.columns)
+            }
+            pkgMap = map
+            val label = source + if (cfg.dpValue.isNotBlank()) " • DP ${cfg.dpValue}" else ""
+            meta = Meta(label, System.currentTimeMillis(), cols)
+            prefs.saveMeta(meta)
+            sync = sync.copy(lastAt = System.currentTimeMillis(), lastError = null, lastRows = res.items.size, sourceName = source)
+            prefs.saveSync(sync)
+            version++
+            if (manual) message = "Data diperbarui: ${fmt(res.items.size)} paket"
+        } catch (e: Throwable) {
+            val msg = e.message ?: e.javaClass.simpleName
+            sync = sync.copy(lastError = msg)
+            prefs.saveSync(sync)
+            if (manual) message = "Gagal memperbarui: $msg"
         }
     }
 

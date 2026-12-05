@@ -88,6 +88,8 @@ object XlsxReader {
         return out
     }
 
+    private val wholeNumber = Regex("""^(-?\d+)\.0+$""")
+
     /** Teks dalam kutip, [warna]/[$-locale], dan karakter escape di kode format Excel diabaikan. */
     private val dateJunk = Regex(""""[^"]*"|\[[^\]]*\]|\\.""")
 
@@ -202,7 +204,8 @@ object XlsxReader {
                         val v = when (type) {
                             "s" -> raw.trim().toIntOrNull()?.let { shared.getOrNull(it) }.orEmpty()
                             "b" -> if (raw == "1") "TRUE" else "FALSE"
-                            null, "n" -> dateStyles[style]?.let { excelDate(raw, it) } ?: raw
+                            // angka bulat dari Google Sheets tersimpan "3.0" -> tampilkan "3"
+                            null, "n" -> dateStyles[style]?.let { excelDate(raw, it) } ?: raw.replace(wholeNumber, "$1")
                             else -> raw
                         }
                         if (col < MAX_COLS && v.isNotBlank()) row[col] = v

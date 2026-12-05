@@ -15,6 +15,7 @@ import com.umurpaket.datacheck.data.ScanRecord
 import com.umurpaket.datacheck.data.ScanResult
 import com.umurpaket.datacheck.data.Settings
 import com.umurpaket.datacheck.data.Source
+import com.umurpaket.datacheck.data.SyncConfig
 import com.umurpaket.datacheck.ui.AppTheme
 import com.umurpaket.datacheck.ui.ImportDialog
 import org.junit.Rule
@@ -144,6 +145,22 @@ class ScreenshotTest {
 
     @Test
     fun pengaturan() = shoot("06-pengaturan", vm(), 3)
+
+    @Test
+    fun sinkronGoogle() {
+        val vm = vm()
+        val dps = listOf("Perdagangan 1", "Raya", "Simpang Dua", "Tanah Jawa", "Pematang")
+        val rows = listOf(listOf("No. Waybill", "Umur paket (hari)", "Delivery attempt", "Jenis Scan", "DP")) +
+            items.mapIndexed { i, p -> p.values.take(4) + dps[i % dps.size] }
+        vm.seedSyncDemo(
+            SyncConfig(
+                link = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?usp=sharing",
+                dpColumn = "DP", dpValue = "Raya", lastAt = now - 4 * 60_000L, lastRows = 13, sourceName = "File Check Scan 11 DP",
+            ),
+            rows,
+        )
+        shoot("09-sinkron-google", vm, 3)
+    }
 
     @Test
     fun laporanCrash() {

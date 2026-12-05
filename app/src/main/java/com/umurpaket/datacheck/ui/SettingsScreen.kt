@@ -31,6 +31,7 @@ fun SettingsScreen(vm: AppViewModel) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SyncCard(vm)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
                 SectionTitle("Batas umur paket")
@@ -89,7 +90,7 @@ fun SettingsScreen(vm: AppViewModel) {
             }
         }
         Text(
-            "Data Check 2 • versi 2.2.4",
+            "Data Check 2 • versi 2.3.0",
             Modifier.fillMaxWidth().padding(8.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.outline,
         )
     }

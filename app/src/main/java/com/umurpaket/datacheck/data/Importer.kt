@@ -185,6 +185,40 @@ object Importer {
         null -> null
     }
 
+    /** Tebak kolom nama DP dari judulnya (DP, Drop Point, Station Scan, Agent/DP Tujuan), atau null. */
+    fun guessDpColumn(cols: Columns): String? {
+        val low = cols.names.map { it.trim().lowercase() }
+        val i = low.indexOfFirst { it == "dp" || it == "nama dp" || it == "drop point" }
+            .takeIf { it >= 0 } ?: low.indexOfFirst { it.contains("drop point") || it == "station scan" || it.startsWith("dp ") }
+        return i.takeIf { it >= 0 }?.let { cols.names[it] }
+    }
+
+    /** Indeks kolom berdasarkan nama (huruf besar/kecil & spasi diabaikan), -1 bila tidak ada. */
+    fun columnIndex(cols: Columns, name: String): Int =
+        cols.names.indexOfFirst { it.trim().equals(name.trim(), ignoreCase = true) }
+
+    /**
+     * Saring baris file gabungan untuk satu DP (nilai [dpValue] pada kolom [dpColumn]).
+     * Baris judul tetap dipertahankan. Tanpa kolom/nilai DP, semua baris dikembalikan.
+     */
+    fun filterRows(rows: List<List<String>>, g: ColumnGuess, dpColumn: String, dpValue: String): List<List<String>> {
+        if (dpColumn.isBlank() || dpValue.isBlank()) return rows
+        val c = columnIndex(g.columns, dpColumn)
+        require(c >= 0) { "Kolom DP \"$dpColumn\" tidak ada di file" }
+        val start = if (g.hasHeader) 1 else 0
+        return rows.take(start) + rows.drop(start).filter { it.getOrNull(c)?.trim().equals(dpValue.trim(), ignoreCase = true) }
+    }
+
+    /** Nilai-nilai berbeda di satu kolom beserta jumlah barisnya, terbanyak dulu (untuk pilihan DP). */
+    fun distinctValues(rows: List<List<String>>, g: ColumnGuess, col: Int): List<Pair<String, Int>> {
+        if (col < 0) return emptyList()
+        return rows.drop(if (g.hasHeader) 1 else 0)
+            .mapNotNull { it.getOrNull(col)?.trim()?.takeIf { v -> v.isNotEmpty() } }
+            .groupingBy { it }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key to it.value }
+    }
+
     /**
      * Gabungkan susunan kolom lama & baru (untuk mode "Gabungkan" dengan file berbeda kolom).
      * Hasil: kolom gabungan + fungsi pemetaan nilai paket lama / baru ke kolom gabungan.

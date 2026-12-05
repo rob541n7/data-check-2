@@ -92,9 +92,12 @@ fun DataScreen(vm: AppViewModel, onImport: () -> Unit, onExport: () -> Unit) {
                 Text(if (m.fileName.isBlank()) "Belum ada data" else m.fileName, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 if (m.importedAt > 0) {
                     Text(
-                        "Diimport ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).format(Date(m.importedAt))} • ${fmt(vm.packageCount)} paket",
+                        (if (vm.sync.enabled) "Sinkron Google • diperbarui " else "Diimport ") +
+                            "${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).format(Date(m.importedAt))} • ${fmt(vm.packageCount)} paket",
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.outline,
                     )
+                } else if (vm.sync.enabled) {
+                    Text("Sinkron Google aktif. Tekan Perbarui untuk mengambil data.", fontSize = 13.sp)
                 } else {
                     Text("Import file Excel (.xlsx) atau CSV. Nama & jumlah kolom bebas, minimal ada kolom No. Resi / No Waybill.", fontSize = 13.sp)
                 }
@@ -108,9 +111,19 @@ fun DataScreen(vm: AppViewModel, onImport: () -> Unit, onExport: () -> Unit) {
                         Text("Export")
                     }
                 }
-                if (vm.packageCount > 0) {
-                    TextButton(onClick = { confirmDelete = true }, Modifier.align(Alignment.End)) {
-                        Text("Hapus semua data", color = MaterialTheme.colorScheme.error)
+                vm.sync.lastError?.takeIf { vm.sync.enabled }?.let {
+                    Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (vm.sync.enabled) {
+                        TextButton(onClick = { vm.syncNow() }, enabled = !vm.syncing) {
+                            Text(if (vm.syncing) "Mengambil data…" else "Perbarui dari link")
+                        }
+                    }
+                    if (vm.packageCount > 0) {
+                        TextButton(onClick = { confirmDelete = true }) {
+                            Text("Hapus semua data", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
@@ -204,17 +217,17 @@ private fun PkgRow(r: PRow, cols: Columns, attemptWarn: Int) {
 
 /** Pilihan satu kolom dari daftar judul kolom file. */
 @Composable
-private fun ColumnPicker(label: String, names: List<String>, selected: Int, allowNone: Boolean, onSelect: (Int) -> Unit) {
+internal fun ColumnPicker(label: String, names: List<String>, selected: Int, allowNone: Boolean, noneLabel: String = "(tidak ada)", onSelect: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Box {
             OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth()) {
-                Text(if (selected in names.indices) names[selected] else "(tidak ada)", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (selected in names.indices) names[selected] else noneLabel, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("▾")
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                if (allowNone) DropdownMenuItem(text = { Text("(tidak ada)") }, onClick = { open = false; onSelect(-1) })
+                if (allowNone) DropdownMenuItem(text = { Text(noneLabel) }, onClick = { open = false; onSelect(-1) })
                 names.forEachIndexed { i, n ->
                     DropdownMenuItem(text = { Text(n) }, onClick = { open = false; onSelect(i) })
                 }

@@ -71,6 +71,23 @@ data class Settings(
     val cooldownSec: Int = 3,
 )
 
+/**
+ * Sinkron otomatis dari link Google Sheets / Drive.
+ * [dpColumn]/[dpValue] opsional: filter baris untuk satu DP dari file gabungan.
+ */
+data class SyncConfig(
+    val link: String = "",
+    val auto: Boolean = true,
+    val dpColumn: String = "",
+    val dpValue: String = "",
+    val lastAt: Long = 0L,
+    val lastError: String? = null,
+    val lastRows: Int = 0,
+    val sourceName: String = "",
+) {
+    val enabled get() = link.isNotBlank()
+}
+
 data class Meta(val fileName: String = "", val importedAt: Long = 0L, val columns: Columns = Columns.DEFAULT)
 
 /** Menghitung umur (H+) dan level warna berdasarkan pengaturan. */
@@ -121,6 +138,24 @@ class Prefs(ctx: Context) {
         .putString("file", m.fileName).putLong("importedAt", m.importedAt)
         .putString("colNames", m.columns.names.joinToString(SEP)).putInt("colResi", m.columns.resi)
         .putString("colAge", m.columns.age.joinToString(",")).putInt("colAttempt", m.columns.attempt)
+        .apply()
+
+    fun loadSync() = SyncConfig(
+        link = sp.getString("syncLink", "") ?: "",
+        auto = sp.getBoolean("syncAuto", true),
+        dpColumn = sp.getString("syncDpCol", "") ?: "",
+        dpValue = sp.getString("syncDpVal", "") ?: "",
+        lastAt = sp.getLong("syncLastAt", 0L),
+        lastError = sp.getString("syncLastError", null),
+        lastRows = sp.getInt("syncLastRows", 0),
+        sourceName = sp.getString("syncSource", "") ?: "",
+    )
+
+    fun saveSync(c: SyncConfig) = sp.edit()
+        .putString("syncLink", c.link).putBoolean("syncAuto", c.auto)
+        .putString("syncDpCol", c.dpColumn).putString("syncDpVal", c.dpValue)
+        .putLong("syncLastAt", c.lastAt).putString("syncLastError", c.lastError)
+        .putInt("syncLastRows", c.lastRows).putString("syncSource", c.sourceName)
         .apply()
 
     companion object {

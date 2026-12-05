@@ -13,6 +13,8 @@ Semua data tersimpan **di HP saja** — tidak ada data yang dikirim ke server.
 - **Umur paket otomatis (H+)** dengan warna: 🟢 Aman, 🟡 Perhatian, 🔴 Kritis (batas bisa diatur).
 - **Bunyi & getar berbeda** untuk tiap status, sehingga petugas tidak perlu terus melihat layar.
 - **Penanda scan ulang** dan tombol **Batalkan terakhir** bila salah scan.
+- **Sinkron otomatis dari Google Sheets / Google Drive**: cukup isi link sekali, data terbaru diambil sendiri
+  (saat aplikasi dibuka & tiap 30 menit). Bisa **filter per DP** dari satu file gabungan, atau **Semua DP (All)**.
 - **Kolom Excel bebas**: nama dan jumlah kolom apa saja (No Waybill, Umur Paket, Status Longtail, dll).
   Semua kolom tampil di aplikasi dengan nama aslinya.
 - **Progres scan**: jumlah sudah/belum discan, kritis, dan resi yang tidak ada di data.
@@ -52,6 +54,37 @@ Semua data tersimpan **di HP saja** — tidak ada data yang dikirim ke server.
 (kecuali dinyatakan lain di catatan rilis).
 
 ## Cara Pemakaian
+
+### Cara termudah: sinkron otomatis dari Google Sheets
+
+Data tidak perlu dikirim lewat WhatsApp setiap hari — semua HP mengambil sendiri dari satu Google Sheet.
+
+**Di Google Sheets (sekali saja, oleh admin):**
+
+1. Isi Sheet dengan judul kolom di baris pertama, misalnya
+   `No. Waybill | Umur paket (hari) | Delivery attempt | Jenis Scan | DP`.
+   Kolom **DP** (berisi nama DP tiap paket) opsional, untuk file gabungan beberapa DP.
+2. Tekan **Bagikan → Akses umum → "Siapa saja yang memiliki link"** (peran **Pelihat**), lalu **Salin link**.
+   ⚠️ Siapa pun yang memegang link bisa membuka isinya — bagikan link hanya ke tim.
+3. Setiap hari cukup **perbarui isi Sheet** (link tetap sama).
+
+**Di HP (sekali saja):**
+
+1. Buka tab **Atur** → kartu **Sinkron dari Google Sheets / Drive** → tempel link → **Simpan & ambil data**.
+2. **Filter DP**: kolom DP dikenali otomatis. Pilih **DP untuk HP ini**, atau biarkan **Semua DP (All)**
+   bila hanya perlu cek umur paket.
+3. Selesai. Data diperbarui otomatis **saat aplikasi dibuka** dan **tiap 30 menit** selama dipakai,
+   atau tekan **Perbarui** kapan saja. Tanpa sinyal, data terakhir tetap bisa dipakai.
+
+<img src="docs/screenshots/09-sinkron-google.png" alt="Pengaturan sinkron Google Sheets" width="360">
+
+Catatan:
+- Status **sudah discan** tetap tersimpan saat data diperbarui di hari yang sama; scan dari hari sebelumnya
+  dianggap sesi lama (paket yang masih ada di data kembali berstatus belum discan).
+- Kolom **Umur paket** berisi angka dihitung sebagai umur pada saat data diambil, jadi selalu sesuai isi Sheet terbaru.
+- Link **file Excel di Google Drive** juga bisa dipakai (file yang sama ditimpa setiap hari).
+
+Bila tidak memakai Google Sheets, pakai cara import file Excel di bawah.
 
 ### 1. Siapkan file Excel
 
@@ -170,6 +203,7 @@ Teknologi: Kotlin, Jetpack Compose (Material 3), CameraX, ML Kit Barcode Scannin
 
 | Versi | Perubahan |
 |---|---|
+| 2.3.0 | Sinkron otomatis dari link Google Sheets / Drive, filter DP (default Semua DP), angka bulat dari Google tampil tanpa ".0" |
 | 2.2.4 | Tata letak layar Scan: tombol kamera berjejer (tombol Ketik resi tidak lagi tertutup), bingkai QR menyesuaikan area kamera, area kamera lebih lega di HP layar kecil |
 | 2.2.3 | Pembacaan Excel streaming (memperbaiki kehabisan memori di Android 16); batas pengaman ukuran file |
 | 2.2.2 | Kamera lebih stabil di berbagai HP; layar laporan crash dengan tombol Bagikan |
